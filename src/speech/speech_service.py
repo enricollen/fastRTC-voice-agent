@@ -7,6 +7,7 @@ import numpy as np
 from loguru import logger
 from dotenv import load_dotenv
 
+from .text_chunking import split_text_for_tts
 from .tts import ProviderTTS, ElevenLabsTTS, KokoroTTS
 from .stt import ProviderSTT, ElevenLabsSTT, GroqSTT, OpenAISTT, WhisperSTT
 
@@ -138,17 +139,24 @@ class SpeechService:
             provider.initialize()
             provider.initialized = True
             
-        logger.debug(f"converting text to speech using {self.tts_provider}, length: {len(text)}")
-        
-        yield from provider.text_to_speech(
-            text=text,
-            voice_id=voice_id,
-            model_id=model_id,
-            output_format=output_format,
-            language=language,
-            speed=speed,
-            **kwargs
+        # synthesize long responses chunk by chunk so playback can start
+        # after the first chunk instead of waiting for the whole text
+        chunks = split_text_for_tts(text)
+        logger.debug(
+            f"converting text to speech using {self.tts_provider}, "
+            f"length: {len(text)}, chunks: {len(chunks)}"
         )
+
+        for chunk in chunks:
+            yield from provider.text_to_speech(
+                text=chunk,
+                voice_id=voice_id,
+                model_id=model_id,
+                output_format=output_format,
+                language=language,
+                speed=speed,
+                **kwargs
+            )
 
     def speech_to_text(
         self,
